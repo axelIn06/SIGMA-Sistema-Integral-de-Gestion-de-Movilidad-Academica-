@@ -3611,6 +3611,60 @@ textarea.input {
   color: var(--muted);
   font-size: 12px;
 }
+.call-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.call-list-toolbar .input {
+  width: auto;
+  max-width: 100%;
+}
+.call-list-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.call-list-switch button {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--plum);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.call-list-switch button:hover {
+  background: var(--surface-muted);
+}
+.call-list-switch button[aria-pressed='true'] {
+  background: var(--plum);
+  color: #fff;
+}
+.call-list-switch span {
+  display: inline-block;
+  min-width: 1.5em;
+  margin-left: 4px;
+  padding-inline: 4px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8em;
+  text-align: center;
+}
+.call-list-empty {
+  grid-column: 1 / -1;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
 .call-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));

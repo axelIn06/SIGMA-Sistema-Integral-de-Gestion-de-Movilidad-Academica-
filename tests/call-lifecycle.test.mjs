@@ -4,6 +4,8 @@ import { callLifecycle } from '../src/call-lifecycle.js';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
+const source = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+
 const call = { status: 'ACTIVA', end: '2026-11-03' };
 test('El plazo incluye el último segundo de la fecha límite en Lima', () => {
   assert.equal(callLifecycle(call, new Date('2026-11-04T04:59:59Z')).open, true);
@@ -21,8 +23,7 @@ test('Archivar y cerrar impiden postular incluso con fechas futuras', () => {
   assert.equal(callLifecycle({ ...call, status: 'BORRADOR' }).label, 'Borrador');
 });
 
-test('Archivar y desarchivar cierran la ventana; concluir mantiene el detalle abierto', async () => {
-  const source = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+test('Concluir, archivar y desarchivar vuelven al listado sin reabrir el detalle', async () => {
   const handler = source.slice(
     source.indexOf('async function setCallLifecycle('),
     source.indexOf('function filterCards('),
@@ -45,7 +46,11 @@ test('Archivar y desarchivar cierran la ventana; concluir mantiene el detalle ab
     };
     const context = vm.createContext({
       session: { role: 'admin' },
-      state: { calls: [{ id: 'call' }] },
+      state: { calls: [{ id: 'call', direction: 'SALIENTE' }] },
+      route: 'dashboard',
+      callListScope: 'archived',
+      callListDirection: '',
+      $: () => null,
       supabase: { from: () => query },
       loadCallsFromDatabase: async () => events.push('load'),
       closeModal: () => events.push('close'),
@@ -55,9 +60,48 @@ test('Archivar y desarchivar cierran la ventana; concluir mantiene el detalle ab
     });
     vm.runInContext(handler, context);
     await context.setCallLifecycle('call', action);
-    assert.deepEqual(
-      events,
-      action === 'conclude' ? ['load', 'render', 'open'] : ['load', 'close', 'render', 'toast'],
-    );
+    assert.deepEqual(events, ['load', 'close', 'render', 'toast']);
+    assert.equal(context.route, 'calls');
+    assert.equal(context.callListScope, 'current');
+    assert.equal(context.callListDirection, 'SALIENTE');
   }
+});
+
+test('OCRI tiene una vista de archivadas separada; los estudiantes no la ven', () => {
+  const view = { innerHTML: '' };
+  const context = vm.createContext({
+    $: () => view,
+    html: (strings, ...values) => String.raw({ raw: strings }, ...values),
+    head: () => '',
+    callCreationChoices: () => 'CREAR_CONVOCATORIA',
+    getActiveMobilityApplication: () => null,
+    callCard: (call) => call.id,
+    session: { role: 'admin' },
+    callListScope: 'current',
+    callListDirection: '',
+    state: {
+      calls: [
+        { id: 'TARJETA_ACTUAL', direction: 'SALIENTE' },
+        { id: 'TARJETA_ARCHIVADA', direction: 'ENTRANTE', archivedAt: '2026-11-16' },
+      ],
+    },
+  });
+  vm.runInContext(
+    `var views = {${source.slice(source.indexOf('  calls() {'), source.indexOf('  sgms() {'))}}`,
+    context,
+  );
+  context.views.calls();
+  assert.match(view.innerHTML, /TARJETA_ACTUAL/);
+  assert.doesNotMatch(view.innerHTML, /TARJETA_ARCHIVADA/);
+  context.callListScope = 'archived';
+  context.views.calls();
+  assert.match(view.innerHTML, /TARJETA_ARCHIVADA/);
+  assert.doesNotMatch(view.innerHTML, /TARJETA_ACTUAL|CREAR_CONVOCATORIA/);
+  context.callListDirection = 'SALIENTE';
+  context.views.calls();
+  assert.match(view.innerHTML, /No hay convocatorias archivadas/);
+  context.session.role = 'student';
+  context.views.calls();
+  assert.match(view.innerHTML, /TARJETA_ACTUAL/);
+  assert.doesNotMatch(view.innerHTML, /callArchivedView|TARJETA_ARCHIVADA/);
 });

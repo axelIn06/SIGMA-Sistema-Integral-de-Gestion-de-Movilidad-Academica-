@@ -6,3 +6,8 @@ node_modules/
 dist/
 .DS_Store
 tmp/
+
+# Archivos de trabajo de OCRI con información personal.
+docs/Brochures/
+docs/Informes/
+*.xlsx

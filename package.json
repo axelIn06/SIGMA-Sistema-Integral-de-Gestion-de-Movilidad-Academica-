@@ -34,7 +34,8 @@
     "@tsparticles/engine": "4.4.0",
     "@tsparticles/slim": "4.4.0",
     "jszip": "3.10.1",
-    "pdfjs-dist": "6.3.289"
+    "pdfjs-dist": "6.3.289",
+    "read-excel-file": "^6.0.3"
   },
   "devDependencies": {
     "prettier": "^3.9.6",

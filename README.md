@@ -2,9 +2,6 @@
 
 Sistema Integral de Gestión de Movilidad Académica de la OCRI UNSAAC.
 
-La guía técnica vigente está en [docs/guia-tecnica.md](docs/guia-tecnica.md). La documentación
-académica del proyecto se mantiene por separado en el segundo informe de Google Docs.
-
 ## Desarrollo
 
 ```bash
@@ -53,3 +50,7 @@ apunte a ese proyecto. Para enlazar un nuevo equipo:
 ```bash
 supabase link --project-ref nmpuumbslvsekavngjnm
 ```
+
+## Historial de movilidad
+
+En el panel general de OCRI, abre **Importar historial** al pie de los expedientes recientes. Selecciona el Excel, la hoja y el periodo. Revisa las filas antes de confirmar. La carga conserva nombre, correo, origen, destino y carrera. Cada combinación de correo, periodo, origen y destino se registra una sola vez. El historial importado es independiente de las postulaciones y del cierre de expedientes. Para probar la tabla nueva en desarrollo, ejecuta `supabase migration up --local`.

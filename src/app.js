@@ -71,6 +71,8 @@ const ROLE_VIEWS = {
 let state = structuredClone(INITIAL);
 let session = null;
 let route = 'dashboard';
+let callListScope = 'current';
+let callListDirection = '';
 let passwordRecoveryMode = false;
 let accessProfiles = [];
 let callDraft = null;
@@ -1422,21 +1424,23 @@ const views = {
     return adminDashboard(apps);
   },
   calls() {
-    const canEdit = /admin/.test(session.role);
+    const canEdit = session.role === 'admin';
+    const showArchived = canEdit && callListScope === 'archived';
+    const archiveCount = canEdit ? state.calls.filter((call) => call.archivedAt).length : 0;
     const visibleCalls = state.calls.filter((call) => {
-      if (call.archivedAt && !canEdit) return false;
+      if (Boolean(call.archivedAt) !== showArchived) return false;
+      if (canEdit && callListDirection && call.direction !== callListDirection) return false;
       if (session.role === 'student') return call.direction === 'SALIENTE';
       if (session.role === 'external') return call.direction === 'ENTRANTE';
       if (session.role === 'external_manager') return call.direction === 'ENTRANTE';
       return true;
     });
-    const showDirectionFilter = canEdit;
     const activeApplication = ['student', 'external'].includes(session.role)
       ? getActiveMobilityApplication()
       : null;
     $('#view').innerHTML =
       head('Convocatorias', 'Oportunidades y periodos de movilidad académica.', '') +
-      html`${canEdit ? callCreationChoices() : ''}${
+      html`${canEdit && !showArchived ? callCreationChoices() : ''}${
           activeApplication
             ? html`<aside class="student-call-notice">
                 <div>
@@ -1463,17 +1467,39 @@ const views = {
                 </aside>`
               : ''
         }${
-          showDirectionFilter
-            ? html`<div class="filters">
-                <select id="callDirectionFilter" class="input" onchange="filterCards()">
+          canEdit
+            ? html`<div class="call-list-toolbar">
+                <div class="call-list-switch" role="group" aria-label="Vista de convocatorias">
+                  <button
+                    id="callCurrentView"
+                    type="button"
+                    aria-pressed="${!showArchived}"
+                    onclick="setCallListScope('current')"
+                  >
+                    Sin archivar
+                  </button>
+                  <button
+                    id="callArchivedView"
+                    type="button"
+                    aria-pressed="${showArchived}"
+                    onclick="setCallListScope('archived')"
+                  >
+                    Archivadas <span>${archiveCount}</span>
+                  </button>
+                </div>
+                <select
+                  id="callDirectionFilter"
+                  class="input"
+                  aria-label="Dirección de movilidad"
+                  onchange="filterCards(this.value)"
+                >
                   <option value="">Todas las direcciones</option>
-                  <option>SALIENTE</option>
-                  <option>ENTRANTE</option>
-                </select>
-                <select id="callArchiveFilter" class="input" onchange="filterCards()">
-                  <option value="current">Sin archivar</option>
-                  <option value="archived">Archivadas</option>
-                  <option value="all">Todas</option>
+                  <option value="SALIENTE" ${callListDirection === 'SALIENTE' ? 'selected' : ''}>
+                    Salientes
+                  </option>
+                  <option value="ENTRANTE" ${callListDirection === 'ENTRANTE' ? 'selected' : ''}>
+                    Entrantes
+                  </option>
                 </select>
               </div>`
             : ''
@@ -1481,8 +1507,10 @@ const views = {
         <div class="call-grid" id="callGrid">
           ${
             visibleCalls.length
-              ? visibleCalls.map((call) => callCard(call, canEdit)).join('')
-              : '<div class="empty">No hay convocatorias disponibles en este momento.</div>'
+              ? visibleCalls.map(callCard).join('')
+              : html`<div class="empty call-list-empty">
+                  ${showArchived ? 'No hay convocatorias archivadas para esta selección.' : 'No hay convocatorias para esta selección.'}
+                </div>`
           }
         </div>`;
   },
@@ -1848,6 +1876,9 @@ function studentDashboard() {
   $('#view').innerHTML = html`<div class="dashboard-heading student-welcome">
       <h1>Hola, ${esc(session.name.split(' ')[0])}.</h1>
       <p>Encuentra rápidamente el estado de tu movilidad y tu siguiente acción.</p>
+      <button class="text-action" onclick="openHistoricalMobility()">
+        Ver historial importado
+      </button>
     </div>
     ${
       application
@@ -1918,6 +1949,9 @@ function externalStudentDashboard() {
       <div class="eyebrow">Movilidad entrante · SGME</div>
       <h1>Hola, ${esc(session.name.split(' ')[0])}.</h1>
       <p>Tu expediente comienza cuando ${esc(university)} registra tu nominación.</p>
+      <button class="text-action" onclick="openHistoricalMobility()">
+        Ver historial importado
+      </button>
     </div>
     ${
       application
@@ -2029,6 +2063,7 @@ function adminDashboard(apps) {
           <button class="text-action" onclick="go('applications')">Ver todos →</button>
         </div>
         ${operationalTable(active.slice(0, 6))}
+        <button class="text-action" onclick="openHistoricalMobility()">Importar historial</button>
       </section>`;
 }
 let operationalDirection = '';
@@ -2693,9 +2728,7 @@ function callCard(c) {
   const cover = c.coverImage ? ` style="background-image:url('${esc(c.coverImage)}')"` : '';
   const titleSize = c.title.length > 58 ? 'is-extra-long' : c.title.length > 28 ? 'is-long' : '';
   return html`<article
-    class="call-card${lifecycle.expired || lifecycle.concluded ? ' is-closed' : ''}${lifecycle.archived ? ' hidden' : ''}"
-    data-direction="${c.direction}"
-    data-archived="${lifecycle.archived}"
+    class="call-card${lifecycle.expired || lifecycle.concluded ? ' is-closed' : ''}"
     role="button"
     tabindex="0"
     aria-label="Abrir convocatoria ${esc(c.title)}"
@@ -2704,7 +2737,7 @@ function callCard(c) {
   >
     <div class="call-cover${c.coverImage ? ' has-image' : ''}" ${cover}>
       <div class="call-flags">
-        ${lifecycle.expired || lifecycle.concluded ? '' : badge(c.status)}${badge(c.direction)}
+        ${lifecycle.expired || lifecycle.concluded ? '' : badge(c.status)}${badge(c.direction)}${lifecycle.archived ? html`<span class="badge neutral">Archivada</span>` : ''}
       </div>
       ${lifecycle.expired || lifecycle.concluded ? html`<span class="call-stamp">${lifecycle.label}</span>` : ''}
     </div>
@@ -4054,8 +4087,8 @@ function showCallSummary(id) {
   const hasNominations = state.nominations.some((item) => item.callId === call.id);
   const adminActions =
     session?.role === 'admin'
-      ? html`${lifecycle.expired && !lifecycle.concluded && call.status !== 'BORRADOR' ? html`<button class="btn btn-primary" onclick="setCallLifecycle('${call.id}', 'conclude')">Marcar como concluida</button>` : ''}
-          ${lifecycle.concluded ? html`<button class="btn btn-soft" onclick="setCallLifecycle('${call.id}', '${lifecycle.archived ? 'restore' : 'archive'}')">${lifecycle.archived ? 'Desarchivar' : 'Archivar'}</button>` : ''}
+      ? html`${lifecycle.expired && !lifecycle.concluded && call.status !== 'BORRADOR' ? html`<button class="btn btn-primary" onclick="setCallLifecycle('${call.id}', 'conclude', this)">Concluir convocatoria</button>` : ''}
+          ${lifecycle.concluded ? html`<button class="btn btn-primary" onclick="setCallLifecycle('${call.id}', '${lifecycle.archived ? 'restore' : 'archive'}', this)">${lifecycle.archived ? 'Desarchivar' : 'Archivar convocatoria'}</button>` : ''}
           <button class="btn btn-soft" onclick="editCall('${call.id}')">Editar convocatoria</button>
           <button
             class="btn btn-danger"
@@ -4120,8 +4153,9 @@ function showCallSummary(id) {
     html`<div class="call-detail-hero ${call.coverImage ? 'has-image' : ''}" ${coverStyle}>
         <div class="call-detail-overlay"></div>
         <div class="call-detail-flags">
-          <span class="badge neutral">${esc(lifecycle.label)}</span>${badge(call.direction)}<span
-            class="badge neutral"
+          <span class="badge neutral"
+            >${esc(lifecycle.archived ? 'Archivada' : lifecycle.label)}</span
+          >${badge(call.direction)}<span class="badge neutral"
             >${esc(
               call.activityType === 'MOVILIDAD'
                 ? `Movilidad ${call.mobilityScope.toLowerCase()}`
@@ -4225,10 +4259,16 @@ async function deleteCall(id) {
       : 'Convocatoria y borradores eliminados.',
   );
 }
-async function setCallLifecycle(id, action) {
-  if (session?.role !== 'admin') return;
+async function setCallLifecycle(id, action, button) {
+  if (
+    session?.role !== 'admin' ||
+    !['archive', 'restore', 'conclude'].includes(action) ||
+    button?.disabled
+  )
+    return;
   const call = state.calls.find((item) => item.id === id);
   if (!call) return;
+  if (button) button.disabled = true;
   const changes =
     action === 'conclude'
       ? { concluded_at: new Date().toISOString() }
@@ -4239,30 +4279,35 @@ async function setCallLifecycle(id, action) {
     .eq('id', id)
     .select('id')
     .single();
-  if (error || !data)
+  if (error || !data) {
+    if (button) button.disabled = false;
     return toast(`No se pudo actualizar la convocatoria: ${error?.message || 'Sin permisos'}`);
-  await loadCallsFromDatabase();
-  if (action === 'archive' || action === 'restore') {
-    closeModal();
-    render();
-    toast(action === 'archive' ? 'Convocatoria archivada.' : 'Convocatoria desarchivada.');
-    return;
   }
+  await loadCallsFromDatabase();
+  closeModal();
+  route = 'calls';
+  callListScope = 'current';
+  callListDirection = call.direction;
   render();
-  showCallSummary(id);
+  $('#callCurrentView')?.focus();
+  toast(
+    {
+      conclude: 'Convocatoria concluida.',
+      archive: 'Convocatoria archivada. Puedes verla en Archivadas.',
+      restore: 'Convocatoria desarchivada.',
+    }[action],
+  );
 }
-function filterCards() {
-  const v = $('#callDirectionFilter')?.value || '';
-  const archive = $('#callArchiveFilter')?.value || 'current';
-  document
-    .querySelectorAll('.call-card')
-    .forEach((e) =>
-      e.classList.toggle(
-        'hidden',
-        Boolean(v && e.dataset.direction !== v) ||
-          (archive !== 'all' && e.dataset.archived !== String(archive === 'archived')),
-      ),
-    );
+function filterCards(direction) {
+  callListDirection = direction;
+  views.calls();
+  $('#callDirectionFilter')?.focus();
+}
+function setCallListScope(scope) {
+  callListScope = scope;
+  callListDirection = '';
+  views.calls();
+  $(scope === 'archived' ? '#callArchivedView' : '#callCurrentView')?.focus();
 }
 
 // -----------------------------------------------------------------------------
@@ -5762,6 +5807,10 @@ async function boot() {
   });
 }
 Object.assign(window, {
+  async openHistoricalMobility() {
+    const { historicalView } = await import('./historical-view.js');
+    return historicalView(supabase, modal, session.role === 'admin');
+  },
   changeCallReadingStep,
   changeApplicationReadingStep,
   $,
@@ -5800,6 +5849,7 @@ Object.assign(window, {
   downloadCallResource,
   deleteCall,
   filterCards,
+  setCallListScope,
   openOperationalQueue,
   filterOperationalQueue,
   detailModal,
