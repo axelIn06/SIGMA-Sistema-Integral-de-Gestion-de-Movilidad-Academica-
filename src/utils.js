@@ -147,18 +147,61 @@ export function successfulMobilityHistory(application, allApplications) {
   );
 }
 
-export function mobilityEligibility(application, allApplications) {
+export function matchingHistoricalMobilities(application, historicalMobilities = []) {
+  const email = String(application?.applicant?.email || '')
+    .trim()
+    .toLowerCase();
+  const rawCode = String(application?.code || '')
+    .trim()
+    .toLowerCase();
+  const code =
+    rawCode && rawCode !== 'pendiente'
+      ? rawCode
+      : email.endsWith('@unsaac.edu.pe')
+        ? email.split('@')[0]
+        : '';
+  if (!email && !code) return [];
+  return (historicalMobilities || []).filter((item) => {
+    const itemEmail = String(item.email || '')
+      .trim()
+      .toLowerCase();
+    const itemCode = String(item.student_code || '')
+      .trim()
+      .toLowerCase();
+    return Boolean((email && itemEmail === email) || (code && itemCode === code));
+  });
+}
+
+export function mobilityEligibility(application, allApplications, historicalMobilities = []) {
   if (application.direction !== 'SALIENTE' || application.activityType !== 'MOVILIDAD')
     return { applies: false, conflicts: [] };
   const previous = successfulMobilityHistory(application, allApplications);
+  const previousHistorical = matchingHistoricalMobilities(application, historicalMobilities).filter(
+    (item) =>
+      item.confirmed !== false &&
+      String(item.origin || '')
+        .toUpperCase()
+        .includes('UNSAAC'),
+  );
   const year = String(application.period || '').slice(0, 4);
   const conflicts = [];
-  if (previous.some((item) => String(item.period || '').startsWith(year)))
+  if (
+    year &&
+    (previous.some((item) => String(item.period || '').startsWith(year)) ||
+      previousHistorical.some((item) => String(item.period || '').startsWith(year)))
+  )
     conflicts.push(`Ya registra una movilidad durante ${year}.`);
-  if (previous.some((item) => item.mobilityScope === application.mobilityScope))
+  if (
+    previous.some((item) => item.mobilityScope === application.mobilityScope) ||
+    previousHistorical.some(
+      (item) => (item.mobility_scope || 'INTERNACIONAL') === application.mobilityScope,
+    )
+  )
     conflicts.push(
       `Ya utilizó su única movilidad ${String(application.mobilityScope).toLowerCase()}.`,
     );
+  if (previous.length + previousHistorical.length >= 2)
+    conflicts.push('Ya alcanzó el máximo de 2 movilidades académicas registradas.');
   return { applies: true, conflicts };
 }
 
@@ -213,6 +256,28 @@ export function applicationsInMobility(applications) {
   return applications.filter(
     (application) => isOperationalApplication(application) && application.status === 'EN_MOVILIDAD',
   );
+}
+
+export function validatePassword(password) {
+  const value = String(password || '');
+  const valid = value.length >= 8 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value);
+  return {
+    valid,
+    message: valid
+      ? ''
+      : 'La contraseña debe tener al menos 8 caracteres e incluir mayúscula, minúscula y número.',
+  };
+}
+
+export function safeExternalUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
 }
 
 export { STATUS_LABELS, STATUS_DESCRIPTIONS };

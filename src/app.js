@@ -21,6 +21,7 @@ import {
   isOperationalApplication as isOperationalApplicationUtil,
   matchesExpedientStatus,
   successfulMobilityHistory as successfulMobilityHistoryUtil,
+  matchingHistoricalMobilities as matchingHistoricalMobilitiesUtil,
   mobilityEligibility as mobilityEligibilityUtil,
   canStudentWithdrawApplication as canStudentWithdrawApplicationUtil,
   opportunityLabel as opportunityLabelUtil,
@@ -29,6 +30,8 @@ import {
   getActiveMobilityApplication as getActiveMobilityApplicationUtil,
   pendingApplications as pendingApplicationsUtil,
   applicationsInMobility as applicationsInMobilityUtil,
+  validatePassword,
+  safeExternalUrl,
 } from './utils.js';
 
 // Recursos institucionales locales: Vite transforma estas rutas al generar la aplicación.
@@ -54,6 +57,7 @@ const INITIAL = {
   calls: [],
   applications: [],
   nominations: [],
+  historicalMobilities: [],
 };
 // Los cuatro roles operativos aprobados para SIGMA.
 const ROLE_LABELS = {
@@ -326,6 +330,25 @@ async function loadApplicationsFromDatabase() {
         })),
     };
   });
+}
+
+async function loadHistoricalMobilitiesFromDatabase() {
+  if (!supabase || !session || !['admin', 'student', 'external'].includes(session.role)) {
+    state.historicalMobilities = [];
+    return;
+  }
+  const { data, error } = await supabase
+    .from('historical_mobilities')
+    .select(
+      'id,period,full_name,email,student_code,dni,origin,destination,program,mobility_scope,confirmed',
+    )
+    .order('period', { ascending: false });
+  if (error) {
+    console.warn('No se pudo cargar el historial importado desde Supabase.', error.message);
+    state.historicalMobilities = [];
+    return;
+  }
+  state.historicalMobilities = data || [];
 }
 
 async function loadAcademicCatalog() {
@@ -883,7 +906,7 @@ function passwordSetup() {
             type="password"
             autocomplete="new-password"
             minlength="8"
-            placeholder="Mínimo 8 caracteres"
+            placeholder="Mín. 8 caracteres, mayúscula, minúscula y número"
             required
           />
           <button
@@ -917,6 +940,8 @@ function passwordSetup() {
 async function setPassword(event) {
   event.preventDefault();
   const f = Object.fromEntries(new FormData(event.target));
+  const passwordCheck = validatePassword(f.password);
+  if (!passwordCheck.valid) return toast(passwordCheck.message);
   if (f.password !== f.confirmation) return toast('Las contraseñas no coinciden.');
   const { error } = await supabase.auth.updateUser({ password: f.password });
   if (error) return toast(error.message);
@@ -939,8 +964,8 @@ async function signOut() {
 }
 async function loadSession(user) {
   const previousUserId = session?.userId;
-  const [{ data: profileResult, error: profileError }, { data: roleResult, error: roleError }] =
-    await Promise.all([
+  const fetchIdentity = () =>
+    Promise.all([
       supabase
         .from('profiles')
         .select(
@@ -950,6 +975,13 @@ async function loadSession(user) {
         .single(),
       supabase.from('user_roles').select('roles(code,name)').eq('user_id', user.id).limit(1),
     ]);
+  let [{ data: profileResult, error: profileError }, { data: roleResult, error: roleError }] =
+    await fetchIdentity();
+  if (/jwt issued at future/i.test(`${profileError?.message || ''} ${roleError?.message || ''}`)) {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    [{ data: profileResult, error: profileError }, { data: roleResult, error: roleError }] =
+      await fetchIdentity();
+  }
   if (profileError) {
     toast(`No se pudo cargar el perfil: ${profileError.message}`);
     return login();
@@ -993,6 +1025,7 @@ async function loadSession(user) {
     loadCallsFromDatabase(),
     loadApplicationsFromDatabase(),
     loadNominationsFromDatabase(),
+    loadHistoricalMobilitiesFromDatabase(),
     loadAcademicCatalog(),
   ]);
   render();
@@ -1627,7 +1660,7 @@ function successfulMobilityHistory(application) {
   return successfulMobilityHistoryUtil(application, state.applications);
 }
 function mobilityEligibility(application) {
-  return mobilityEligibilityUtil(application, state.applications);
+  return mobilityEligibilityUtil(application, state.applications, state.historicalMobilities);
 }
 function getActiveStudentApplication() {
   return getActiveStudentApplicationUtil(state.applications, session);
@@ -1932,8 +1965,14 @@ function studentDashboard() {
       </article>
       <article class="card student-history-summary">
         <span>Historial personal</span>
-        <strong>${applications.length}</strong>
-        <p>${applications.length === 1 ? 'postulación registrada' : 'postulaciones registradas'}</p>
+        <strong>${applications.length + state.historicalMobilities.length}</strong>
+        <p>
+          ${applications.length === 1 ? '1 postulación en SIGMA' : `${applications.length} postulaciones en SIGMA`}${
+            state.historicalMobilities.length
+              ? ` · ${state.historicalMobilities.length} ${state.historicalMobilities.length === 1 ? 'movilidad anterior' : 'movilidades anteriores'}`
+              : ''
+          }
+        </p>
         <button class="text-action" onclick="go('sgms')">Ver mis postulaciones →</button>
       </article>
     </div>`;
@@ -2026,7 +2065,7 @@ function adminDashboard(apps) {
     head(
       'Panel general',
       'Prioridades y seguimiento de la movilidad académica.',
-      '<button class="btn btn-primary" onclick="go(\'calls\')">Crear convocatoria</button>',
+      '<div class="toolbar"><button class="btn btn-soft" onclick="openHistoricalMobility()">Importar historial (Excel)</button><button class="btn btn-primary" onclick="go(\'calls\')">Crear convocatoria</button></div>',
     ) +
     html`<div class="operational-metrics">
         ${operationalMetric(pendingApplications('SALIENTE').length, 'Pendientes · SGMS salientes', 'applications')}
@@ -2556,9 +2595,11 @@ function appTable(apps) {
 }
 function applicationDetail(a) {
   const eligibility = mobilityEligibility(a);
-  const applicantHistoryCount = state.applications.filter(
-    (application) => application.applicantId === a.applicantId && application.status !== 'BORRADOR',
-  ).length;
+  const historicalMatches = matchingHistoricalMobilitiesUtil(a, state.historicalMobilities);
+  const applicantHistoryCount =
+    state.applications.filter(
+      (application) => application.applicantId === a.applicantId && application.status !== 'BORRADOR',
+    ).length + historicalMatches.length;
   return html`<section class="applicant-profile-card">
       <div class="applicant-profile-avatar">
         ${
@@ -2675,6 +2716,10 @@ function applicantHistoryModal(id) {
   const history = state.applications
     .filter((item) => item.applicantId === application.applicantId && item.status !== 'BORRADOR')
     .sort((first, second) => String(second.period).localeCompare(String(first.period)));
+  const historicalItems = matchingHistoricalMobilitiesUtil(
+    application,
+    state.historicalMobilities,
+  ).sort((first, second) => String(second.period).localeCompare(String(first.period)));
   closeModal();
   modal(
     html`<div class="modal-head">
@@ -2700,6 +2745,30 @@ function applicantHistoryModal(id) {
                 </div>
                 <div>
                   ${badge(item.status)}${item.id === id ? '<small>Expediente actual</small>' : ''}
+                </div>
+              </article>`,
+          )
+          .join('')}
+        ${historicalItems
+          .map(
+            (item) =>
+              html`<article class="applicant-history-item">
+                <div>
+                  <span>${esc(item.period || 'Periodo no registrado')} · Sistema anterior</span>
+                  <strong>${esc(item.origin)} → ${esc(item.destination)}</strong>
+                  <small
+                    >Movilidad ${esc(String(item.mobility_scope || 'INTERNACIONAL').toLowerCase())}${
+                      item.program ? ` · ${esc(item.program)}` : ''
+                    }</small
+                  >
+                </div>
+                <div>
+                  ${
+                    item.confirmed === false
+                      ? '<span class="badge warn">No confirmada</span>'
+                      : '<span class="badge ok">Confirmada</span>'
+                  }
+                  <small>Importado</small>
                 </div>
               </article>`,
           )
@@ -3753,6 +3822,15 @@ function selectCallCover(input) {
   syncCallDraft();
   const file = input.files?.[0];
   if (!file) return;
+  const validCoverTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!validCoverTypes.includes(file.type)) {
+    input.value = '';
+    return toast('La portada debe ser una imagen JPG, PNG o WEBP.');
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    input.value = '';
+    return toast('La portada no puede superar los 5 MB.');
+  }
   const reader = new FileReader();
   reader.onload = () => {
     callDraft.coverImage = reader.result;
@@ -3766,6 +3844,24 @@ function selectCallResource(input, index) {
   syncCallDraft();
   const file = input.files?.[0];
   if (!file) return;
+  const validResourceTypes = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+  ];
+  if (!validResourceTypes.includes(file.type)) {
+    input.value = '';
+    return toast('Solo se permiten archivos PDF, Word, Excel o imágenes JPG/PNG/WEBP.');
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    input.value = '';
+    return toast('El archivo adjunto no puede superar los 10 MB.');
+  }
   callDraft.resources[index] = {
     ...callDraft.resources[index],
     pendingFile: file,
@@ -3971,7 +4067,7 @@ function callInformation(call, { compact = false, section = null } = {}) {
             ><span
               >${item.required ? 'Obligatorio' : 'Opcional'}${item.description ? ` · ${esc(item.description)}` : ''}</span
             >
-            ${item.url ? html`<a class="call-document-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Abrir formato o formulario ↗</a>` : ''}
+            ${safeExternalUrl(item.url) ? html`<a class="call-document-link" href="${esc(safeExternalUrl(item.url))}" target="_blank" rel="noopener noreferrer">Abrir formato o formulario ↗</a>` : ''}
           </li>`,
       )
       .join('') || '<li>No hay documentos configurados.</li>';
@@ -4005,7 +4101,7 @@ function callInformation(call, { compact = false, section = null } = {}) {
     ${
       importantLinks.length
         ? html`<ul class="summary-list additional-bullets">
-            ${importantLinks.map((link) => html`<li><span>${esc(link.label)}</span>${link.url ? html`<a class="call-document-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">Abrir enlace ↗</a>` : ''}</li>`).join('')}
+            ${importantLinks.map((link) => html`<li><span>${esc(link.label)}</span>${safeExternalUrl(link.url) ? html`<a class="call-document-link" href="${esc(safeExternalUrl(link.url))}" target="_blank" rel="noopener noreferrer">Abrir enlace ↗</a>` : ''}</li>`).join('')}
           </ul>`
         : '<p class="call-detail-empty">Sin avisos adicionales registrados. Revisa el brochure original.</p>'
     }
@@ -4018,7 +4114,7 @@ function callInformation(call, { compact = false, section = null } = {}) {
       ${
         links.length
           ? html`<ul class="summary-list additional-bullets">
-              ${links.map((link) => html`<li><span>${esc(link.label)}</span>${link.url ? html`<a class="call-document-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">Abrir enlace ↗</a>` : ''}</li>`).join('')}
+              ${links.map((link) => html`<li><span>${esc(link.label)}</span>${safeExternalUrl(link.url) ? html`<a class="call-document-link" href="${esc(safeExternalUrl(link.url))}" target="_blank" rel="noopener noreferrer">Abrir enlace ↗</a>` : ''}</li>`).join('')}
             </ul>`
           : ''
       }
@@ -4195,10 +4291,10 @@ function showCallSummary(id) {
   );
 }
 function documentSourceUrl(callId, requirementId) {
-  return (
+  return safeExternalUrl(
     state.calls
       .find((call) => call.id === callId)
-      ?.documents?.find((document) => document.requirementId === requirementId)?.url || ''
+      ?.documents?.find((document) => document.requirementId === requirementId)?.url || '',
   );
 }
 async function downloadCallResource(callId, storagePath) {
@@ -5809,7 +5905,10 @@ async function boot() {
 Object.assign(window, {
   async openHistoricalMobility() {
     const { historicalView } = await import('./historical-view.js');
-    return historicalView(supabase, modal, session.role === 'admin');
+    return historicalView(supabase, modal, session.role === 'admin', async () => {
+      await loadHistoricalMobilitiesFromDatabase();
+      render();
+    });
   },
   changeCallReadingStep,
   changeApplicationReadingStep,

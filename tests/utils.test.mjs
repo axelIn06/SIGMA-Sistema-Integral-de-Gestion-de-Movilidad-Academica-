@@ -18,6 +18,8 @@ import {
   getActiveMobilityApplication,
   pendingApplications,
   applicationsInMobility,
+  validatePassword,
+  safeExternalUrl,
 } from '../src/utils.js';
 
 test('el filtro Concluidos incluye cierres y mantiene privados los borradores', () => {
@@ -343,4 +345,26 @@ test('applicationsInMobility retorna solo EN_MOVILIDAD operativas', () => {
   const result = applicationsInMobility(apps);
   assert.equal(result.length, 2);
   assert.ok(result.every((a) => a.status === 'EN_MOVILIDAD'));
+});
+
+test('validatePassword exige 8 caracteres, mayúscula, minúscula y número', () => {
+  assert.equal(validatePassword('Sigma2026').valid, true);
+  assert.equal(validatePassword('Sigma2026').message, '');
+  assert.equal(validatePassword('Sig2026').valid, false);
+  assert.equal(validatePassword('sigma2026').valid, false);
+  assert.equal(validatePassword('SIGMA2026').valid, false);
+  assert.equal(validatePassword('SigmaOcri').valid, false);
+  assert.equal(validatePassword('').valid, false);
+  assert.ok(validatePassword('123456').message.includes('8 caracteres'));
+});
+
+test('safeExternalUrl solo permite enlaces http y https', () => {
+  assert.equal(safeExternalUrl('https://unsaac.edu.pe/ocri'), 'https://unsaac.edu.pe/ocri');
+  assert.equal(safeExternalUrl(' http://example.org/doc.pdf '), 'http://example.org/doc.pdf');
+  assert.equal(safeExternalUrl('javascript:alert(1)'), '');
+  assert.equal(safeExternalUrl('JAVASCRIPT:alert(1)'), '');
+  assert.equal(safeExternalUrl('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(safeExternalUrl('vbscript:msgbox(1)'), '');
+  assert.equal(safeExternalUrl('no-es-url'), '');
+  assert.equal(safeExternalUrl(''), '');
 });
