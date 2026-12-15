@@ -2009,8 +2009,8 @@ function externalStudentDashboard() {
             <div class="student-next-step">
               <span>Siguiente paso</span>
               <p>
-                Completa los datos y documentos solicitados. Tu universidad validará el expediente
-                antes de enviarlo a la UNSAAC.
+                Completa los datos y documentos solicitados y envía tu expediente para revisión de
+                la OCRI-UNSAAC.
               </p>
               <button
                 class="btn btn-primary"
@@ -2088,8 +2088,8 @@ function adminDashboard(apps) {
           <span class="eyebrow">SGME · Entrante</span>
           <h2>Del mundo a la UNSAAC</h2>
           <p>
-            La universidad de origen nomina y valida. OCRI coordina la evaluación académica en la
-            UNSAAC.
+            La universidad de origen nomina al estudiante; el postulante completa y envía su
+            expediente para evaluación de la OCRI-UNSAAC.
           </p>
           <button class="btn btn-soft" onclick="openOperationalQueue('ENTRANTE')">
             ${active.filter((a) => a.direction === 'ENTRANTE').length} expedientes activos →
@@ -2297,7 +2297,7 @@ function managerOverview() {
       <section class="card role-flow-card">
         <span class="eyebrow">Universidad de origen → UNSAAC</span>
         <h2>Acompaña cada nominación</h2>
-        <p>Nominar → estudiante completa → universidad valida → UNSAAC evalúa → resultado.</p>
+        <p>Nominar → estudiante completa y envía → OCRI-UNSAAC evalúa → resultado.</p>
         <button class="btn btn-primary" onclick="go('nominations')">Gestionar nominaciones</button>
         <button class="btn btn-soft" onclick="go('calls')">Consultar convocatorias</button>
       </section>
@@ -2598,7 +2598,8 @@ function applicationDetail(a) {
   const historicalMatches = matchingHistoricalMobilitiesUtil(a, state.historicalMobilities);
   const applicantHistoryCount =
     state.applications.filter(
-      (application) => application.applicantId === a.applicantId && application.status !== 'BORRADOR',
+      (application) =>
+        application.applicantId === a.applicantId && application.status !== 'BORRADOR',
     ).length + historicalMatches.length;
   return html`<section class="applicant-profile-card">
       <div class="applicant-profile-avatar">
@@ -2757,7 +2758,8 @@ function applicantHistoryModal(id) {
                   <span>${esc(item.period || 'Periodo no registrado')} · Sistema anterior</span>
                   <strong>${esc(item.origin)} → ${esc(item.destination)}</strong>
                   <small
-                    >Movilidad ${esc(String(item.mobility_scope || 'INTERNACIONAL').toLowerCase())}${
+                    >Movilidad
+                    ${esc(String(item.mobility_scope || 'INTERNACIONAL').toLowerCase())}${
                       item.program ? ` · ${esc(item.program)}` : ''
                     }</small
                   >
