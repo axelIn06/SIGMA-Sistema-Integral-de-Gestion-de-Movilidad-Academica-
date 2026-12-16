@@ -95,7 +95,9 @@ export async function historicalView(client, modal, admin, onChanged = null) {
   if (!admin) {
     const { data, error } = await client
       .from('historical_mobilities')
-      .select('full_name,email,student_code,dni,period,origin,destination,program,mobility_scope,confirmed')
+      .select(
+        'full_name,email,student_code,dni,period,origin,destination,program,mobility_scope,confirmed',
+      )
       .order('period', { ascending: false });
     if (error) {
       root.insertAdjacentHTML(
@@ -221,7 +223,9 @@ export async function historicalView(client, modal, admin, onChanged = null) {
     if (error) {
       storedCountEl.textContent = '0';
       storedListEl.innerHTML =
-        '<div class="empty">No se pudo cargar el historial guardado: ' + esc(error.message) + '</div>';
+        '<div class="empty">No se pudo cargar el historial guardado: ' +
+        esc(error.message) +
+        '</div>';
       return;
     }
     storedRows = data || [];

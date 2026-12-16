@@ -116,8 +116,10 @@ test('mobilityEligibility considera movilidades históricas por código y detect
   assert.ok(result.conflicts.some((c) => c.includes('máximo de 2 movilidades')));
 
   // Si la movilidad histórica no fue confirmada, no debe generar conflicto
-  const unconfirmedOnly = mobilityEligibility(application, [], [
-    { ...historical[1], confirmed: false },
-  ]);
+  const unconfirmedOnly = mobilityEligibility(
+    application,
+    [],
+    [{ ...historical[1], confirmed: false }],
+  );
   assert.deepEqual(unconfirmedOnly.conflicts, []);
 });

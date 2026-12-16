@@ -1,6 +1,7 @@
 # Generated or binary resources
 node_modules/
 dist/
+docs/
 *.docx
 *.png
 *.webp

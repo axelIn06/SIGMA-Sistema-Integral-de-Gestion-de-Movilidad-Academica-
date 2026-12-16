@@ -13,6 +13,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:db:local": "supabase db query --local --file tests/call-notices.local.sql",
     "test:db:local:deletion": "supabase db query --local --file tests/call-deletion.local.sql",
+    "test:db:local:sgme": "supabase db query --local --file tests/incoming-flow.local.sql",
+    "test:db:local:f07": "supabase db query --local --file tests/resubmission-f07.local.sql",
     "test:sgme:local": "node tests/incoming-upload.local.mjs",
     "test:coverage": "node --test --experimental-test-coverage tests/*.test.mjs",
     "format": "prettier --write .",

@@ -6006,4 +6006,21 @@ Object.assign(window, {
   createUniversity,
   designateExternalManager,
 });
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if ($('.modal-backdrop')) return closeModal();
+    const accountMenu = $('#studentAccountMenu');
+    if (accountMenu && !accountMenu.classList.contains('hidden')) {
+      accountMenu.classList.add('hidden');
+      return;
+    }
+    if (helpAssistantOpen) toggleHelpAssistant();
+  });
+  document.addEventListener('click', (event) => {
+    const accountMenu = $('#studentAccountMenu');
+    if (!accountMenu || accountMenu.classList.contains('hidden')) return;
+    if (!event.target.closest('.student-account')) accountMenu.classList.add('hidden');
+  });
+}
 boot();

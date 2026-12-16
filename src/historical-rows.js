@@ -25,7 +25,9 @@ export function normalizePeriod(value) {
 }
 
 export function extractStudentCode(explicitCode, email) {
-  const direct = clean(explicitCode).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const direct = clean(explicitCode)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
   if (/^[a-z0-9]{4,20}$/.test(direct)) return direct;
   const local = clean(email).toLowerCase().split('@')[0] || '';
   if (/^\d{6}$/.test(local)) return local;
@@ -118,18 +120,16 @@ export function historicalRows(rows, options = {}) {
     if (!Array.isArray(row)) continue;
     const labels = row.map(header);
 
-    const originIdx = findHeaderIndex(labels, (v) => v === 'UNIVERSIDAD DE ORIGEN' || v === 'ORIGEN');
+    const originIdx = findHeaderIndex(
+      labels,
+      (v) => v === 'UNIVERSIDAD DE ORIGEN' || v === 'ORIGEN',
+    );
     const destinationIdx = findHeaderIndex(
       labels,
       (v) => v === 'UNIVERSIDAD DE DESTINO' || v === 'DESTINO',
     );
     const nameIdx = findHeaderIndex(labels, (v) =>
-      [
-        'NOMBRES Y APELLIDOS',
-        'APELLIDOS Y NOMBRES',
-        'NOMBRE COMPLETO',
-        'ESTUDIANTE',
-      ].includes(v),
+      ['NOMBRES Y APELLIDOS', 'APELLIDOS Y NOMBRES', 'NOMBRE COMPLETO', 'ESTUDIANTE'].includes(v),
     );
     const confirmedIdx = findHeaderIndex(
       labels,
@@ -150,13 +150,7 @@ export function historicalRows(rows, options = {}) {
         ...columns,
         name: nameIdx,
         email: findHeaderIndex(labels, (v) =>
-          [
-            'CORREO ELECTRONICO',
-            'CORREO',
-            'EMAIL',
-            'E-MAIL',
-            'CORREO INSTITUCIONAL',
-          ].includes(v),
+          ['CORREO ELECTRONICO', 'CORREO', 'EMAIL', 'E-MAIL', 'CORREO INSTITUCIONAL'].includes(v),
         ),
         code: findHeaderIndex(labels, (v) =>
           [
@@ -206,8 +200,7 @@ export function historicalRows(rows, options = {}) {
     const destination = columns.destination >= 0 ? clean(row[columns.destination]) : '';
     const program = columns.program >= 0 ? clean(row[columns.program]) || null : null;
     const dni = columns.dni >= 0 ? parseDni(row[columns.dni]) : null;
-    const confirmed =
-      columns.confirmed >= 0 ? parseConfirmation(row[columns.confirmed]) : true;
+    const confirmed = columns.confirmed >= 0 ? parseConfirmation(row[columns.confirmed]) : true;
     const period = blockPeriod || defaultPeriod;
     const mobility_scope = inferHistoricalScope(origin, destination, defaultScope);
 
@@ -217,7 +210,11 @@ export function historicalRows(rows, options = {}) {
     if (!origin || !destination) reasons.push('sin origen o destino');
 
     if (reasons.length) {
-      skipped.push({ row: index + 1, name: full_name || rawEmail || '', reason: reasons.join(', ') });
+      skipped.push({
+        row: index + 1,
+        name: full_name || rawEmail || '',
+        reason: reasons.join(', '),
+      });
       continue;
     }
 
