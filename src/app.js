@@ -2065,7 +2065,7 @@ function adminDashboard(apps) {
     head(
       'Panel general',
       'Prioridades y seguimiento de la movilidad académica.',
-      '<div class="toolbar"><button class="btn btn-soft" onclick="openHistoricalMobility()">Importar historial (Excel)</button><button class="btn btn-primary" onclick="go(\'calls\')">Crear convocatoria</button></div>',
+      '<div class="toolbar"><button class="btn btn-soft" onclick="openInstitutionalReports()">Reportes institucionales</button><button class="btn btn-soft" onclick="openHistoricalMobility()">Importar historial (Excel)</button><button class="btn btn-primary" onclick="go(\'calls\')">Crear convocatoria</button></div>',
     ) +
     html`<div class="operational-metrics">
         ${operationalMetric(pendingApplications('SALIENTE').length, 'Pendientes · SGMS salientes', 'applications')}
@@ -2183,6 +2183,7 @@ function adminApplicationsView() {
     head(
       'Expedientes',
       'Consulta los expedientes activos o selecciona Concluidos en el filtro de estado.',
+      '<div class="toolbar"><button class="btn btn-soft" onclick="openInstitutionalReports()">Exportar reporte</button></div>',
     ) +
     html`<div class="operational-metrics expediente-groups">
         ${operationalMetric(pendingApplications('SALIENTE').length, 'Pendientes · SGMS salientes', 'applications', 'operational-metric--saliente')}
@@ -5905,6 +5906,20 @@ async function boot() {
   });
 }
 Object.assign(window, {
+  async openInstitutionalReports() {
+    if (session?.role !== 'admin') return;
+    if (!state.historicalMobilities?.length && supabase) {
+      await loadHistoricalMobilitiesFromDatabase();
+    }
+    const { openInstitutionalReportsView } = await import('./reports-view.js');
+    return openInstitutionalReportsView({
+      applications: state.applications,
+      calls: state.calls,
+      historicalRecords: state.historicalMobilities || [],
+      modal,
+      toast,
+    });
+  },
   async openHistoricalMobility() {
     const { historicalView } = await import('./historical-view.js');
     return historicalView(supabase, modal, session.role === 'admin', async () => {
