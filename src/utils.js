@@ -280,4 +280,27 @@ export function safeExternalUrl(value) {
   }
 }
 
+export function friendlyAuthEmailError(error) {
+  const message = String(error?.message || '');
+  const code = String(error?.code || '');
+  const waitMatch = message.match(/after\s+(\d+)\s+seconds?/i);
+  if (waitMatch) {
+    return `Por seguridad, espera ${waitMatch[1]} segundos antes de solicitar otro correo.`;
+  }
+  if (
+    error?.status === 429 ||
+    code === 'over_email_send_rate_limit' ||
+    /rate limit|too many requests/i.test(message)
+  ) {
+    return 'Se alcanzó el límite temporal de envíos. Espera un minuto y revisa también tu carpeta de Spam.';
+  }
+  if (/error sending|smtp|unexpected_failure/i.test(message) || code === 'unexpected_failure') {
+    return 'No se pudo enviar el correo desde el servidor institucional. Inténtalo de nuevo en unos minutos o escribe a ocri@unsaac.edu.pe.';
+  }
+  if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
+    return 'Tu correo aún no ha sido verificado. Revisa tu bandeja o solicita un nuevo enlace.';
+  }
+  return message || 'No se pudo enviar el correo. Inténtalo nuevamente.';
+}
+
 export { STATUS_LABELS, STATUS_DESCRIPTIONS };

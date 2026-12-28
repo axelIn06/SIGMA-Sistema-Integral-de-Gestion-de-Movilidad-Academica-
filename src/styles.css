@@ -5775,6 +5775,26 @@ body {
 .sgmee-back {
   color: rgba(255, 255, 255, 0.82);
 }
+.sgmee-resend-box {
+  display: grid;
+  gap: 16px;
+}
+.sgmee-resend-note {
+  margin: 0;
+  padding: 13px 15px;
+  border: 1px solid rgba(234, 216, 180, 0.22);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+}
+.sgmee-primary:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+  transform: none !important;
+}
 
 /* 2. Cabecera y barra lateral más limpias y proporcionadas */
 .portal-header,

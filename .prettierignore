@@ -11,3 +11,4 @@ docs/
 supabase/.temp/
 supabase/config.toml
 supabase/migrations/*.sql
+supabase/templates/*.html

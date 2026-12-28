@@ -20,6 +20,7 @@ import {
   applicationsInMobility,
   validatePassword,
   safeExternalUrl,
+  friendlyAuthEmailError,
 } from '../src/utils.js';
 
 test('el filtro Concluidos incluye cierres y mantiene privados los borradores', () => {
@@ -367,4 +368,23 @@ test('safeExternalUrl solo permite enlaces http y https', () => {
   assert.equal(safeExternalUrl('vbscript:msgbox(1)'), '');
   assert.equal(safeExternalUrl('no-es-url'), '');
   assert.equal(safeExternalUrl(''), '');
+});
+
+test('friendlyAuthEmailError traduce errores de SMTP, rate limit y verificación', () => {
+  assert.ok(
+    friendlyAuthEmailError({
+      message: 'For security purposes, you can only request this after 45 seconds.',
+    }).includes('45 segundos'),
+  );
+  assert.ok(
+    friendlyAuthEmailError({ status: 429, code: 'over_email_send_rate_limit' }).includes('Spam'),
+  );
+  assert.ok(
+    friendlyAuthEmailError({ message: 'Error sending confirmation email' }).includes(
+      'ocri@unsaac.edu.pe',
+    ),
+  );
+  assert.ok(
+    friendlyAuthEmailError({ code: 'email_not_confirmed' }).includes('no ha sido verificado'),
+  );
 });

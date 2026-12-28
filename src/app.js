@@ -31,6 +31,7 @@ import {
   applicationsInMobility as applicationsInMobilityUtil,
   validatePassword,
   safeExternalUrl,
+  friendlyAuthEmailError,
 } from './utils.js';
 
 // Recursos institucionales locales: Vite transforma estas rutas al generar la aplicación.
@@ -777,6 +778,114 @@ function showRecover() {
   });
   void startLoginAnimation();
 }
+let pendingAuthEmail = null;
+let authResendTimer = null;
+let authResendRemaining = 0;
+
+function clearAuthResendTimer() {
+  if (authResendTimer) {
+    clearInterval(authResendTimer);
+    authResendTimer = null;
+  }
+}
+
+function updateResendButtonLabel() {
+  const button = $('#sgmee-resend-btn');
+  if (!button) return;
+  if (authResendRemaining > 0) {
+    button.disabled = true;
+    button.textContent = `Reenviar correo (${authResendRemaining} s)`;
+  } else {
+    button.disabled = false;
+    button.textContent = 'Reenviar correo';
+  }
+}
+
+function startAuthResendCooldown(seconds = 60) {
+  clearAuthResendTimer();
+  authResendRemaining = seconds;
+  updateResendButtonLabel();
+  authResendTimer = setInterval(() => {
+    authResendRemaining = Math.max(0, authResendRemaining - 1);
+    updateResendButtonLabel();
+    if (authResendRemaining <= 0) clearAuthResendTimer();
+  }, 1000);
+}
+
+function showEmailSentScreen({ mode, email, fullName = '', cooldown = 60 }) {
+  stopLoginAnimation();
+  pendingAuthEmail = { mode, email, fullName };
+  const isRecovery = mode === 'recovery';
+  $('#app').innerHTML = authShell({
+    cardEyebrow: isRecovery ? 'Recuperación enviada' : 'Verificación enviada',
+    cardTitle: 'Revisa tu correo',
+    cardSub: `Enviamos un enlace desde <strong>ocri@unsaac.edu.pe</strong> a <strong>${esc(email)}</strong>.`,
+    body: html`<div class="sgmee-resend-box">
+        <p class="sgmee-resend-note">
+          El enlace vence en <strong>1 hora</strong>. Si no aparece en tu bandeja principal, revisa
+          la carpeta de <strong>Spam o Correo no deseado</strong>.
+        </p>
+        <button
+          id="sgmee-resend-btn"
+          class="btn sgmee-primary"
+          type="button"
+          onclick="resendAuthEmail()"
+        >
+          Reenviar correo
+        </button>
+      </div>
+      <div class="sgmee-links">
+        <button type="button" class="sgmee-link" onclick="showLoginForm()">
+          ← Volver a iniciar sesión
+        </button>
+      </div>`,
+    showIdentity: false,
+  });
+  void startLoginAnimation();
+  if (cooldown > 0) startAuthResendCooldown(cooldown);
+  else {
+    clearAuthResendTimer();
+    authResendRemaining = 0;
+    updateResendButtonLabel();
+  }
+}
+
+async function resendAuthEmail() {
+  if (!pendingAuthEmail || authResendRemaining > 0) return;
+  const button = $('#sgmee-resend-btn');
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Enviando…';
+  }
+  try {
+    const { mode, email, fullName } = pendingAuthEmail;
+    const result =
+      mode === 'recovery'
+        ? await supabase.auth.resetPasswordForEmail(email, {
+            redirectTo: window.location.origin,
+          })
+        : await supabase.auth.signInWithOtp({
+            email,
+            options: {
+              shouldCreateUser: true,
+              data: fullName ? { full_name: fullName } : undefined,
+              emailRedirectTo: window.location.origin,
+            },
+          });
+    if (result.error) {
+      toast(friendlyAuthEmailError(result.error));
+      const waitMatch = String(result.error.message || '').match(/after\s+(\d+)\s+seconds?/i);
+      startAuthResendCooldown(waitMatch ? Number(waitMatch[1]) : 30);
+      return;
+    }
+    toast('Correo reenviado. Revisa tu bandeja de entrada o Spam.');
+    startAuthResendCooldown(60);
+  } catch {
+    toast('No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo.');
+    updateResendButtonLabel();
+  }
+}
+
 // Acceso ordinario: solo correo y contraseña; el enlace se reserva para verificar o recuperar.
 async function signIn(event) {
   event.preventDefault();
@@ -788,6 +897,14 @@ async function signIn(event) {
     });
     if (!error) return;
     if (error.code === 'invalid_credentials') return toast('Correo o contraseña incorrectos.');
+    if (error.code === 'email_not_confirmed') {
+      toast(friendlyAuthEmailError(error));
+      return showEmailSentScreen({
+        mode: 'register',
+        email: String(f.email || '').trim(),
+        cooldown: 0,
+      });
+    }
     if (error.status === 429) return toast('Demasiados intentos. Inténtalo más tarde.');
     toast('No se pudo iniciar sesión. Comprueba la conexión e inténtalo de nuevo.');
   } catch {
@@ -803,18 +920,25 @@ async function requestPasswordReset(event) {
     ? new FormData(form).get('email')?.toString().trim()
     : document.querySelector('[name="email"]')?.value?.trim();
   if (!email) return toast('Ingrese primero su correo.');
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Enviando…';
+  }
   try {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: window.location.origin,
     });
-    if (error) {
-      if (error.status === 429) return toast('Límite de correos alcanzado. Inténtalo más tarde.');
-      return toast(error.message);
-    }
-    login();
-    toast('Si la cuenta existe, recibirá un enlace de recuperación. Revise su correo.');
+    if (error) return toast(friendlyAuthEmailError(error));
+    showEmailSentScreen({ mode: 'recovery', email, cooldown: 60 });
+    toast('Si la cuenta existe, recibirá un enlace de recuperación.');
   } catch {
     toast('No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo.');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Enviar enlace';
+    }
   }
 }
 function showRegister() {
@@ -864,27 +988,46 @@ function showRegister() {
 }
 async function register(event) {
   event.preventDefault();
-  const f = Object.fromEntries(new FormData(event.target));
-  const { data: approved, error: domainError } = await supabase.rpc(
-    'is_registration_domain_approved',
-    { candidate_email: f.email },
-  );
-  if (domainError) return toast('No fue posible validar el dominio institucional.');
-  if (!approved)
-    return toast(
-      'No puede registrarse: necesita un correo de una universidad con asociación o convenio vigente con UNSAAC.',
+  const form = event.target;
+  const f = Object.fromEntries(new FormData(form));
+  const email = String(f.email || '')
+    .trim()
+    .toLowerCase();
+  const fullName = String(f.fullName || '').trim();
+  const submitBtn = form?.querySelector('button[type="submit"]');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Enviando…';
+  }
+  try {
+    const { data: approved, error: domainError } = await supabase.rpc(
+      'is_registration_domain_approved',
+      { candidate_email: email },
     );
-  const { error } = await supabase.auth.signInWithOtp({
-    email: f.email,
-    options: {
-      shouldCreateUser: true,
-      data: { full_name: f.fullName },
-      emailRedirectTo: window.location.origin,
-    },
-  });
-  if (error) return toast(error.message);
-  login();
-  toast('Enlace de verificación enviado. Revise su correo.');
+    if (domainError) return toast('No fue posible validar el dominio institucional.');
+    if (!approved)
+      return toast(
+        'No puede registrarse: necesita un correo de una universidad con asociación o convenio vigente con UNSAAC.',
+      );
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: true,
+        data: { full_name: fullName },
+        emailRedirectTo: window.location.origin,
+      },
+    });
+    if (error) return toast(friendlyAuthEmailError(error));
+    showEmailSentScreen({ mode: 'register', email, fullName, cooldown: 60 });
+    toast('Enlace de verificación enviado. Revise su correo.');
+  } catch {
+    toast('No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo.');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Enviar verificación';
+    }
+  }
 }
 function passwordSetup() {
   stopLoginAnimation();
@@ -5932,6 +6075,7 @@ Object.assign(window, {
   showLoginForm,
   signIn,
   requestPasswordReset,
+  resendAuthEmail,
   showRegister,
   showRecover,
   togglePassword,
