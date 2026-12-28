@@ -243,23 +243,23 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 [auth.email.template.confirmation]
-subject = "SIGMA OCRI – Confirma tu correo / Confirm your email"
+subject = "SIGMA OCRI – Confirma tu correo institucional"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
-subject = "SIGMA OCRI – Restablece tu contraseña / Reset your password"
+subject = "SIGMA OCRI – Restablece tu contraseña"
 content_path = "./supabase/templates/recovery.html"
 
 [auth.email.template.magic_link]
-subject = "SIGMA OCRI – Enlace de verificación / Verification link"
+subject = "SIGMA OCRI – Enlace de verificación"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.invite]
-subject = "SIGMA OCRI – Invitación institucional / Institutional invitation"
+subject = "SIGMA OCRI – Invitación institucional"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.email_change]
-subject = "SIGMA OCRI – Confirma el cambio de correo / Confirm email change"
+subject = "SIGMA OCRI – Confirma el cambio de correo"
 content_path = "./supabase/templates/email_change.html"
 
 # Uncomment to customize notification email template
