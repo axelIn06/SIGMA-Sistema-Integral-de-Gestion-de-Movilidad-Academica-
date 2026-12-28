@@ -1,56 +1,56 @@
 # SIGMA OCRI
 
-Sistema Integral de Gestión de Movilidad Académica de la OCRI UNSAAC.
+Sistema Integral de Gestión de Movilidad Académica de la Oficina de Cooperación y Relaciones Internacionales (OCRI) de la Universidad Nacional de San Antonio Abad del Cusco (UNSAAC).
 
-## Desarrollo
+## Documentación
+
+- [Documentación técnica, operación, despliegue y recuperación](docs/DOCUMENTACION_TECNICA.md)
+- [Manual de usuario por rol](docs/MANUAL_USUARIO.md)
+
+## Capacidades principales
+
+- **Movilidad saliente (SGMS):** convocatorias con importación de brochures PDF, postulaciones UNSAAC, subsanaciones, nominación, carta de aceptación, documentos de retorno (≥12 créditos) y control de límites reglamentarios.
+- **Movilidad entrante (SGME):** nominaciones por gestores externos, vinculación automática de expedientes, validación documental, cartas oficiales, resolución de matrícula y certificado final.
+- **Seguimiento, historial y reportes:** paneles por rol, bandeja multicriterio, archivo reversible de convocatorias, importación y consulta de historial desde Excel/CSV, descarga ZIP por expediente, reportes institucionales exportables (CSV/Excel y PDF) y asistente contextual _Ayuda SIGMA_.
+
+## Desarrollo local
 
 ```bash
 npm install
-npm run dev
+supabase start
+npm run dev:local
 ```
 
-La aplicación usa Vite y Supabase. Variables necesarias:
+Variables de entorno requeridas:
 
 ```env
 VITE_SUPABASE_URL=
 VITE_SUPABASE_PUBLISHABLE_KEY=
 ```
 
-Para ejecutar contra Supabase local y Mailpit:
-
-```bash
-npm run dev:local
-```
-
-`npm run dev` también usa el entorno local. Solo `npm run dev:remote` apunta a Supabase
-Cloud durante el desarrollo. En Vercel, las variables `VITE_SUPABASE_URL` y
-`VITE_SUPABASE_PUBLISHABLE_KEY` deben configurarse para Producción y el proyecto debe
-volver a desplegarse después de cambiarlas; los archivos `.env.*.local` no se publican.
+`npm run dev` y `npm run dev:local` usan Supabase local y Mailpit. Solo `npm run dev:remote` apunta a Supabase Cloud durante el desarrollo. En Vercel, configura `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Producción; los archivos `.env.*.local` no se publican.
 
 ## Verificación
 
 ```bash
-npm test
-npm run format:check
-npm run build
+npm test                # 102 pruebas automatizadas en 14 archivos
+npm run format:check    # Validación de estilo con Prettier
+npm run build           # Compilación Vite con separación de bloques
+npm run test:sgme:local # Integración local Auth -> Storage -> RPC -> historial
 ```
 
-Las migraciones están en `supabase/migrations`. Antes de desplegarlas:
+## Base de datos y despliegue
+
+El esquema cuenta con **32 migraciones SQL** en `supabase/migrations/`, sincronizadas con el proyecto remoto **SIGMA - OCRI South America** (`sa-east-1`, ref `nmpuumbslvsekavngjnm`). Web publicada: https://sigma-ocri.vercel.app.
 
 ```bash
+npx supabase projects list
 npx supabase db push --linked --dry-run
 npx supabase db push --linked
 ```
 
-El proyecto remoto vigente es **SIGMA - OCRI South America**, en São Paulo (`sa-east-1`),
-con identificador `nmpuumbslvsekavngjnm`. La web publicada es https://sigma-ocri.vercel.app.
-Antes de aplicar migraciones, comprueba con `npx supabase projects list` que el enlace local
-apunte a ese proyecto. Para enlazar un nuevo equipo:
+Para enlazar un equipo nuevo:
 
 ```bash
 supabase link --project-ref nmpuumbslvsekavngjnm
 ```
-
-## Historial de movilidad
-
-En el panel general de OCRI, abre **Importar historial** al pie de los expedientes recientes. Selecciona el Excel, la hoja y el periodo. Revisa las filas antes de confirmar. La carga conserva nombre, correo, origen, destino y carrera. Cada combinación de correo, periodo, origen y destino se registra una sola vez. El historial importado es independiente de las postulaciones y del cierre de expedientes. Para probar la tabla nueva en desarrollo, ejecuta `supabase migration up --local`.
