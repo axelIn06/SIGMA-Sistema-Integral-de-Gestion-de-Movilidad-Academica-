@@ -21,6 +21,7 @@ import {
   validatePassword,
   safeExternalUrl,
   friendlyAuthEmailError,
+  parseAuthCallbackUrl,
 } from '../src/utils.js';
 
 test('el filtro Concluidos incluye cierres y mantiene privados los borradores', () => {
@@ -387,4 +388,22 @@ test('friendlyAuthEmailError traduce errores de SMTP, rate limit y verificación
   assert.ok(
     friendlyAuthEmailError({ code: 'email_not_confirmed' }).includes('no ha sido verificado'),
   );
+});
+
+test('parseAuthCallbackUrl detecta enlaces de recuperación y enlaces vencidos', () => {
+  assert.deepEqual(parseAuthCallbackUrl('', '#access_token=abc&expires_in=3600&type=recovery'), {
+    isRecovery: true,
+    errorMessage: '',
+  });
+  assert.deepEqual(parseAuthCallbackUrl('?type=recovery', ''), {
+    isRecovery: true,
+    errorMessage: '',
+  });
+  assert.deepEqual(parseAuthCallbackUrl('', ''), { isRecovery: false, errorMessage: '' });
+  const expired = parseAuthCallbackUrl(
+    '',
+    '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
+  );
+  assert.equal(expired.isRecovery, false);
+  assert.ok(expired.errorMessage.includes('venció'));
 });

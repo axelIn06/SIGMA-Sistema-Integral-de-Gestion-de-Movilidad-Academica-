@@ -32,6 +32,7 @@ import {
   validatePassword,
   safeExternalUrl,
   friendlyAuthEmailError,
+  parseAuthCallbackUrl,
 } from './utils.js';
 
 // Recursos institucionales locales: Vite transforma estas rutas al generar la aplicación.
@@ -44,6 +45,12 @@ document.documentElement.style.setProperty('--sigma-login-image', `url("${loginB
   image.fetchPriority = 'high';
   image.src = url;
 });
+
+// Captura el tipo de enlace de Auth antes de que Supabase limpie el hash/query de la URL.
+const initialAuthCallback =
+  typeof window !== 'undefined'
+    ? parseAuthCallbackUrl(window.location.search, window.location.hash)
+    : { isRecovery: false, errorMessage: '' };
 
 // Cliente público: Supabase RLS limita cada operación según la sesión activa.
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -76,7 +83,7 @@ let session = null;
 let route = 'dashboard';
 let callListScope = 'current';
 let callListDirection = '';
-let passwordRecoveryMode = false;
+let passwordRecoveryMode = initialAuthCallback.isRecovery;
 let accessProfiles = [];
 let callDraft = null;
 let callWizardStep = 1;
@@ -1092,6 +1099,9 @@ async function setPassword(event) {
     .eq('user_id', session.userId);
   if (profileError) return toast(profileError.message);
   passwordRecoveryMode = false;
+  if (typeof window !== 'undefined' && (window.location.hash || window.location.search)) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -6034,17 +6044,32 @@ async function designateExternalManager(event) {
 // Punto de entrada: restaura sesiones y reacciona a login, recuperación y cierre de sesión.
 async function boot() {
   if (!supabase) return login();
+  let handledByAuthEvent = false;
+  // Registrar el listener ANTES de getSession() para no perder el evento PASSWORD_RECOVERY.
+  supabase.auth.onAuthStateChange(async (event, nextSession) => {
+    if (event === 'PASSWORD_RECOVERY') passwordRecoveryMode = true;
+    if ((event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY') && nextSession) {
+      handledByAuthEvent = true;
+      await loadSession(nextSession.user);
+    }
+    if (event === 'SIGNED_OUT') {
+      passwordRecoveryMode = false;
+      login();
+    }
+  });
   const {
     data: { session: authSession },
   } = await supabase.auth.getSession();
-  if (authSession) await loadSession(authSession.user);
-  else login();
-  supabase.auth.onAuthStateChange(async (event, nextSession) => {
-    if (event === 'PASSWORD_RECOVERY') passwordRecoveryMode = true;
-    if ((event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY') && nextSession)
-      await loadSession(nextSession.user);
-    if (event === 'SIGNED_OUT') login();
-  });
+  if (authSession && !handledByAuthEvent) {
+    await loadSession(authSession.user);
+  } else if (!authSession && !handledByAuthEvent) {
+    if (initialAuthCallback.errorMessage) {
+      showRecover();
+      toast(initialAuthCallback.errorMessage);
+    } else {
+      login();
+    }
+  }
 }
 Object.assign(window, {
   async openInstitutionalReports() {

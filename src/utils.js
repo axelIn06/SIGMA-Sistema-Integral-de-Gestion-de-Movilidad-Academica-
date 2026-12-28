@@ -303,4 +303,23 @@ export function friendlyAuthEmailError(error) {
   return message || 'No se pudo enviar el correo. Inténtalo nuevamente.';
 }
 
+export function parseAuthCallbackUrl(search = '', hash = '') {
+  const searchParams = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  const hashParams = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  const type = hashParams.get('type') || searchParams.get('type') || '';
+  const isRecovery = type === 'recovery' || searchParams.get('recovery') === '1';
+  const errorCode = hashParams.get('error_code') || searchParams.get('error_code') || '';
+  const error = hashParams.get('error') || searchParams.get('error') || '';
+  const errorDescription =
+    hashParams.get('error_description') || searchParams.get('error_description') || '';
+  let errorMessage = '';
+  if (error || errorCode) {
+    errorMessage =
+      errorCode === 'otp_expired' || /expired|invalid/i.test(errorDescription)
+        ? 'El enlace venció o ya fue utilizado. Solicita uno nuevo.'
+        : 'No se pudo validar el enlace del correo. Solicita uno nuevo.';
+  }
+  return { isRecovery, errorMessage };
+}
+
 export { STATUS_LABELS, STATUS_DESCRIPTIONS };
