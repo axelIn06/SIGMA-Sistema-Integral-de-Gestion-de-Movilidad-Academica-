@@ -3,7 +3,6 @@ import { tsParticles } from '@tsparticles/engine';
 import { loadSlim } from '@tsparticles/slim';
 import unsaacShieldUrl from './assets/unsaac-escudo.png';
 import loginBackgroundUrl from './assets/Fondo_PantallaLogIn.jpg';
-import unsaacCampusUrl from './assets/unsaac-ciudad-universitaria.webp';
 import sigmaAirplaneUrl from './assets/sigma-airplane.svg';
 import { academicPeriodForDate, parseBrochureContent } from './brochure-parser.js';
 import { answerHelpQuestion } from './help-assistant.js';
@@ -37,7 +36,6 @@ import {
 // Recursos institucionales locales: Vite transforma estas rutas al generar la aplicación.
 document.documentElement.style.setProperty('--sigma-shield-image', `url("${unsaacShieldUrl}")`);
 document.documentElement.style.setProperty('--sigma-login-image', `url("${loginBackgroundUrl}")`);
-document.documentElement.style.setProperty('--sigma-panels-image', `url("${unsaacCampusUrl}")`);
 
 // Adelanta la descarga de los recursos animados mientras se restaura la sesión.
 [loginBackgroundUrl, sigmaAirplaneUrl].forEach((url) => {
